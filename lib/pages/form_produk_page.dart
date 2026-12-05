@@ -1,11 +1,16 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../models/produk.dart';
 import '../helpers/database_helper.dart';
+import '../helpers/thermal_receipt_helper.dart';
 
 class FormProdukPage extends StatefulWidget {
   final Produk? produk;
+
   const FormProdukPage({super.key, this.produk});
 
   @override
@@ -14,6 +19,7 @@ class FormProdukPage extends StatefulWidget {
 
 class _FormProdukPageState extends State<FormProdukPage> {
   final _formKey = GlobalKey<FormState>();
+
   final _kodeController = TextEditingController();
   final _namaController = TextEditingController();
   final _hargaBeliController = TextEditingController();
@@ -22,7 +28,12 @@ class _FormProdukPageState extends State<FormProdukPage> {
   final _diskonController = TextEditingController(text: '0');
 
   String _kategoriTerpilih = 'Makanan';
-  final List<String> _kategoriList = ['Makanan', 'Minuman', 'Snack', 'Dessert', 'Lainnya'];
+  final List<String> _kategoriList = ['Makanan', 'Minuman', 'Snack', 'Lainnya'];
+
+  final ImagePicker _imagePicker = ImagePicker();
+  String _gambarUrl =
+      'https://images.unsplash.com/photo-1541167760496-1628856ab772?w=500';
+
   bool _sedangMenyimpan = false;
 
   bool get _isEditMode => widget.produk != null;
@@ -41,9 +52,45 @@ class _FormProdukPageState extends State<FormProdukPage> {
       _hargaJualController.text = p.hargaJual.toInt().toString();
       _stokController.text = p.stok.toString();
       _diskonController.text = p.diskonPersen.toString();
+      _gambarUrl = p.gambarUrl;
     } else {
       _kodeController.text =
           'PRD-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}';
+    }
+  }
+
+  Future<void> _ambilFotoProduk(ImageSource source) async {
+    try {
+      final XFile? pickedFile = await _imagePicker.pickImage(
+        source: source,
+        maxWidth: 480,
+        maxHeight: 480,
+        imageQuality: 75,
+      );
+      if (pickedFile == null) return;
+
+      final bytes = await pickedFile.readAsBytes();
+      final b64Str = base64Encode(bytes);
+      setState(() {
+        _gambarUrl = 'data:image/jpeg;base64,$b64Str';
+      });
+
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Foto produk berhasil diambil dan dikompresi!'),
+          backgroundColor: Color(0xFF1E3A8A),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Gagal mengambil foto: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
     }
   }
 
@@ -58,18 +105,9 @@ class _FormProdukPageState extends State<FormProdukPage> {
     super.dispose();
   }
 
-  InputDecoration _dekorasi(String label, IconData icon, {Color? fill}) {
-    return InputDecoration(
-      labelText: label,
-      prefixIcon: Icon(icon),
-      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-      filled: true,
-      fillColor: fill ?? Colors.white,
-    );
-  }
-
   void _simpanKeDatabase() async {
     if (!_formKey.currentState!.validate()) return;
+
     setState(() => _sedangMenyimpan = true);
 
     try {
@@ -86,7 +124,7 @@ class _FormProdukPageState extends State<FormProdukPage> {
         hargaBeli: beli,
         hargaJual: jual,
         stok: stok,
-        gambarUrl: _isEditMode ? widget.produk!.gambarUrl : 'https://images.unsplash.com/photo-1541167760496-1628856ab772?w=500',
+        gambarUrl: _gambarUrl,
         diskonPersen: diskon,
       );
 
@@ -97,6 +135,7 @@ class _FormProdukPageState extends State<FormProdukPage> {
       }
 
       if (!mounted) return;
+
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -108,6 +147,7 @@ class _FormProdukPageState extends State<FormProdukPage> {
           behavior: SnackBarBehavior.floating,
         ),
       );
+
       Navigator.pop(context, true);
     } catch (e) {
       if (!mounted) return;
@@ -168,15 +208,100 @@ class _FormProdukPageState extends State<FormProdukPage> {
                   ],
                 ),
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 16),
+
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Row(
+                      children: [
+                        Icon(
+                          Icons.camera_alt_outlined,
+                          size: 18,
+                          color: Color(0xFF1E3A8A),
+                        ),
+                        SizedBox(width: 8),
+                        Text(
+                          'Foto Visual Produk (Kamera / Galeri)',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 13,
+                            color: Color(0xFF1E3A8A),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(10),
+                      child: ThermalReceiptHelper.buildProductImage(
+                        _gambarUrl,
+                        height: 145,
+                        width: double.infinity,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            icon: const Icon(Icons.photo_camera, size: 18),
+                            label: const Text(
+                              'Kamera',
+                              style: TextStyle(fontSize: 12),
+                            ),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: const Color(0xFF1E3A8A),
+                              side: const BorderSide(color: Color(0xFF1E3A8A)),
+                            ),
+                            onPressed: () =>
+                                _ambilFotoProduk(ImageSource.camera),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: ElevatedButton.icon(
+                            icon: const Icon(
+                              Icons.photo_library_outlined,
+                              size: 18,
+                            ),
+                            label: const Text(
+                              'Galeri Foto',
+                              style: TextStyle(fontSize: 12),
+                            ),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFF1E3A8A),
+                              foregroundColor: Colors.white,
+                            ),
+                            onPressed: () =>
+                                _ambilFotoProduk(ImageSource.gallery),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
 
               TextFormField(
                 controller: _kodeController,
                 readOnly: _isEditMode,
-                decoration: _dekorasi(
-                  'Kode SKU Produk',
-                  Icons.qr_code,
-                  fill: _isEditMode ? Colors.grey.shade100 : Colors.white,
+                decoration: InputDecoration(
+                  labelText: 'Kode SKU Produk',
+                  prefixIcon: const Icon(Icons.qr_code),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  filled: true,
+                  fillColor: _isEditMode ? Colors.grey.shade100 : Colors.white,
                 ),
                 validator: (val) => val == null || val.trim().isEmpty
                     ? 'Kode wajib diisi'
@@ -186,9 +311,14 @@ class _FormProdukPageState extends State<FormProdukPage> {
 
               TextFormField(
                 controller: _namaController,
-                decoration: _dekorasi(
-                  'Nama Produk Barang',
-                  Icons.shopping_bag_outlined,
+                decoration: InputDecoration(
+                  labelText: 'Nama Produk Barang',
+                  prefixIcon: const Icon(Icons.shopping_bag_outlined),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  filled: true,
+                  fillColor: Colors.white,
                 ),
                 validator: (val) => val == null || val.trim().isEmpty
                     ? 'Nama barang tidak boleh kosong'
@@ -197,10 +327,15 @@ class _FormProdukPageState extends State<FormProdukPage> {
               const SizedBox(height: 16),
 
               DropdownButtonFormField<String>(
-                value: _kategoriTerpilih,
-                decoration: _dekorasi(
-                  'Kelompok Kategori',
-                  Icons.category_outlined,
+                initialValue: _kategoriTerpilih,
+                decoration: InputDecoration(
+                  labelText: 'Kelompok Kategori',
+                  prefixIcon: const Icon(Icons.category_outlined),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  filled: true,
+                  fillColor: Colors.white,
                 ),
                 items: _kategoriList.map((kat) {
                   return DropdownMenuItem(value: kat, child: Text(kat));
@@ -218,9 +353,14 @@ class _FormProdukPageState extends State<FormProdukPage> {
                       controller: _hargaBeliController,
                       keyboardType: TextInputType.number,
                       inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                      decoration: _dekorasi(
-                        'Harga Modal (Rp)',
-                        Icons.monetization_on_outlined,
+                      decoration: InputDecoration(
+                        labelText: 'Harga Modal (Rp)',
+                        prefixIcon: const Icon(Icons.monetization_on_outlined),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        filled: true,
+                        fillColor: Colors.white,
                       ),
                       validator: (val) {
                         if (val == null || val.isEmpty) return 'Wajib diisi';
@@ -238,9 +378,14 @@ class _FormProdukPageState extends State<FormProdukPage> {
                       controller: _hargaJualController,
                       keyboardType: TextInputType.number,
                       inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                      decoration: _dekorasi(
-                        'Harga Jual (Rp)',
-                        Icons.price_check,
+                      decoration: InputDecoration(
+                        labelText: 'Harga Jual (Rp)',
+                        prefixIcon: const Icon(Icons.price_check),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        filled: true,
+                        fillColor: Colors.white,
                       ),
                       validator: (val) {
                         if (val == null || val.isEmpty) return 'Wajib diisi';
@@ -264,9 +409,14 @@ class _FormProdukPageState extends State<FormProdukPage> {
                       controller: _stokController,
                       keyboardType: TextInputType.number,
                       inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                      decoration: _dekorasi(
-                        'Stok Fisik',
-                        Icons.inventory_2_outlined,
+                      decoration: InputDecoration(
+                        labelText: 'Stok Fisik',
+                        prefixIcon: const Icon(Icons.inventory_2_outlined),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        filled: true,
+                        fillColor: Colors.white,
                       ),
                       validator: (val) => val == null || val.isEmpty
                           ? 'Stok wajib diisi'
@@ -279,13 +429,18 @@ class _FormProdukPageState extends State<FormProdukPage> {
                       controller: _diskonController,
                       keyboardType: TextInputType.number,
                       inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                      decoration: _dekorasi(
-                        'Diskon (%)',
-                        Icons.discount_outlined,
+                      decoration: InputDecoration(
+                        labelText: 'Diskon (%)',
+                        prefixIcon: const Icon(Icons.discount_outlined),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        filled: true,
+                        fillColor: Colors.white,
                       ),
                       validator: (val) {
                         final d = int.tryParse(val ?? '0') ?? 0;
-                         if (d < 0 || d > 50) return 'Diskon maksimal 50%';
+                        if (d < 0 || d > 100) return '0 - 100%';
                         return null;
                       },
                     ),

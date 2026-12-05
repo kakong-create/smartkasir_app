@@ -7,6 +7,7 @@ import '../models/produk.dart';
 import '../models/pelanggan.dart';
 import '../models/cart_item.dart';
 import '../models/transaksi.dart';
+import '../helpers/thermal_receipt_helper.dart';
 
 class TransaksiPosPage extends StatefulWidget {
   const TransaksiPosPage({super.key});
@@ -59,7 +60,8 @@ class _TransaksiPosPageState extends State<TransaksiPosPage> {
     final pelangganList = await DatabaseHelper.instance.getAllPelanggan();
     setState(() {
       _activeCashierId = prefs.getInt('active_cashier_id') ?? 1;
-      _activeCashierName = prefs.getString('active_cashier_name') ?? 'Ahmad Kasir';
+      _activeCashierName =
+          prefs.getString('active_cashier_name') ?? 'Ahmad Kasir';
       _daftarPelanggan = pelangganList;
     });
   }
@@ -628,7 +630,7 @@ class _TransaksiPosPageState extends State<TransaksiPosPage> {
                       child: ListView.separated(
                         shrinkWrap: true,
                         itemCount: _cart.values.length,
-                        separatorBuilder: (_, __) => const Divider(height: 1),
+                        separatorBuilder: (_, _) => const Divider(height: 1),
                         itemBuilder: (context, index) {
                           final item = _cart.values.elementAt(index);
                           return Padding(
@@ -676,8 +678,9 @@ class _TransaksiPosPageState extends State<TransaksiPosPage> {
                                         _kurangiDariCart(item.produk.id!);
                                         setModalState(() {});
                                         setState(() {});
-                                        if (_cart.isEmpty)
+                                        if (_cart.isEmpty) {
                                           Navigator.pop(context);
+                                        }
                                       },
                                     ),
                                     Text(
@@ -709,8 +712,9 @@ class _TransaksiPosPageState extends State<TransaksiPosPage> {
                                         _hapusItemCart(item.produk.id!);
                                         setModalState(() {});
                                         setState(() {});
-                                        if (_cart.isEmpty)
+                                        if (_cart.isEmpty) {
                                           Navigator.pop(context);
+                                        }
                                       },
                                     ),
                                   ],
@@ -1011,6 +1015,8 @@ class _TransaksiPosPageState extends State<TransaksiPosPage> {
         nominalKembali: kembali,
         metodePembayaran: metode,
         statusTransaksi: 'SELESAI',
+        namaKaryawan: _activeCashierName,
+        namaPelanggan: _pelangganTerpilih?.namaPelanggan ?? 'Pelanggan Umum',
       );
 
       final details = _cart.values.map((item) {
@@ -1087,6 +1093,21 @@ class _TransaksiPosPageState extends State<TransaksiPosPage> {
               ],
             ),
             actions: [
+              OutlinedButton.icon(
+                icon: const Icon(Icons.print_outlined, size: 18),
+                label: const Text('Struk Thermal 58mm'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: const Color(0xFF1E3A8A),
+                  side: const BorderSide(color: Color(0xFF1E3A8A)),
+                ),
+                onPressed: () {
+                  ThermalReceiptHelper.showThermalPreviewDialog(
+                    context,
+                    transaksi: trx,
+                    details: details,
+                  );
+                },
+              ),
               ElevatedButton(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFF1E3A8A),
